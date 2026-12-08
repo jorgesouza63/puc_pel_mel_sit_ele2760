@@ -1,0 +1,9 @@
+{
+ "processador": "ibm_kingston",
+ "job_id": "dcasu1a47qes73blm5pg",
+ "shots": 1000,
+ "circuitos": 60,
+ "portas_2q_media": 13.966666666666667,
+ "segundos_total_com_fila": 1087.3,
+ "segundos_qpu": 0
+}

@@ -1,0 +1,148 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage{graphicx,url}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+
+\sloppy
+
+% Marcadores de trabalho. Antes da entrega: \rascunhofalse remove os avisos em cor.
+\newif\ifrascunho \rascunhofalse
+\newcommand{\pend}[1]{\ifrascunho\textcolor{red}{[\textbf{A FAZER:} #1]}\fi}
+\newcommand{\fonte}[1]{\ifrascunho\textcolor{blue}{\small(README, #1)}\fi}
+
+\title{Kernel quântico para classificar \textit{patches} de imagens acústicas de poço: execução ideal, com amostragem e com ruído no WAID}
+
+\author{Jorge Alberto Avelino de Souza\inst{1}}
+
+\address{Programa de Pós-Graduação em Engenharia Elétrica\\Pontifícia Universidade Católica do Rio de Janeiro (PUC-Rio)\\
+  Rio de Janeiro -- RJ -- Brasil
+  \email{jorgeaasouza63@gmail.com}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  This work adapts a previous deep learning project on the public WAID acoustic borehole images to quantum machine learning. A fidelity quantum kernel (PennyLane, 8 qubits) feeds a support vector machine that classifies $256 \times 180$ patches, with the same evaluation as the previous work: 71 annotated patches, leave-one-well-out validation and 3 seeds. The circuit ran in four simulated modes: ideal, finite sampling (1,000 shots), depolarizing noise, and noise with shots. All modes reached a patch AUC near 0.68, with no difference detected between them or against a classical RBF kernel on the same inputs (0.66), and below the Otsu threshold (0.93) and the previous U-Net (0.81). Up to a two-qubit noise of 0.01, the kernel did not concentrate and the result did not change; on an IBM Heron processor, 60 kernel values shrank at a similar level and kept their order (correlation 0.996). Strong noise (0.1) concentrated the kernel and raised the exact-kernel AUC to 0.83, which two tested hypotheses did not explain; with 1,000 shots it fell to 0.71, because the sampling error matched the spread of the concentrated kernel.
+\end{abstract}
+
+\begin{resumo}
+  Este trabalho adapta ao aprendizado de máquina quântico um projeto anterior de Deep Learning com as imagens acústicas de poço da base pública WAID. Um kernel quântico de fidelidade (PennyLane, 8 \textit{qubits}) alimenta um SVM que classifica \textit{patches} de $256 \times 180$, com a avaliação do trabalho anterior: 71 \textit{patches} anotados, validação deixando um poço de fora e 3 sementes. O circuito rodou em quatro modos simulados: ideal, com amostragem finita (1.000 \textit{shots}), com ruído de despolarização e com ruído e \textit{shots}. Todos os modos chegaram a uma AUC por \textit{patch} perto de 0,68, sem diferença detectada entre eles nem contra um kernel clássico RBF com as mesmas entradas (0,66), e abaixo do limiar de Otsu (0,93) e da U-Net anterior (0,81). Até um ruído de 2 \textit{qubits} de 0,01, o kernel não se concentrou e o resultado não mudou; em um processador IBM Heron, 60 valores do kernel encolheram em nível parecido e mantiveram a ordem (correlação 0,996). O ruído forte (0,1) concentrou o kernel e elevou a AUC do kernel exato para 0,83, sem explicação pelas duas hipóteses testadas; com 1.000 \textit{shots}, ela caiu para 0,71, porque o erro de amostragem ficou do tamanho da variação do kernel concentrado.
+\end{resumo}
+
+\section{Introdução}
+
+Imagens acústicas de poço mostram a parede do poço em 360°. Feições de baixa amplitude, como fraturas, cavidades e \textit{breakouts}, aparecem como zonas escuras. A base pública WAID \cite{waid} tem imagens de cinco poços, mas não tem máscaras de segmentação. Um trabalho anterior do autor \cite{souza2026base} treinou CNNs 2D com pseudo-rótulos de limiar e avaliou os modelos por \textit{patch}, em 71 \textit{patches} anotados. Nesse trabalho, a CNN rasa e a U-Net ficaram abaixo do limiar de Otsu na AUC por \textit{patch} (0,80 e 0,81, contra 0,93).
+
+Este trabalho adapta aquele projeto ao aprendizado de máquina quântico. A CNN dá lugar a um SVM com kernel quântico de fidelidade \cite{havlicek2019,schuld2019}. Um circuito simulável trabalha com poucos \textit{qubits}, então a tarefa passa de segmentação (por pixel) para classificação por \textit{patch}, que é a pergunta respondida pelo conjunto anotado. O foco é a execução do circuito: ideal, com amostragem finita (\textit{shots}), com ruído de despolarização e com ruído e \textit{shots}. O trabalho não busca vantagem quântica. Ele mede o kernel quântico contra um SVM clássico com as mesmas entradas, com o protocolo do trabalho anterior.
+
+\section{Trabalhos relacionados}
+
+Havlíček et al. \cite{havlicek2019} e Schuld e Killoran \cite{schuld2019} usam estados quânticos como mapa de características: o circuito mede a semelhança entre dois dados, e um SVM clássico \cite{cortes1995} decide. Thanasilp et al. \cite{thanasilp2024} mostram que os valores do kernel se concentram em torno de uma constante quando crescem a expressividade do mapa, o emaranhamento, a medição global ou o ruído; com \textit{shots} finitos, o modelo fica trivial. Em imagens acústicas de poço, há U-Net em dados privados \cite{anjos2022} e pseudo-rótulos de limiar no WAID \cite{silva2026}, mas não foi encontrado trabalho com kernel quântico.
+
+\section{Dados e método}
+
+\subsection{Dados e reuso do trabalho anterior}
+
+O pré-processamento é o do trabalho anterior \cite{souza2026base}, sem mudança: exclusão de zonas de artefato nas pontas de três poços, reamostragem do antilope25 para o passo de 0,00508~m, normalização por poço (percentis 1 e 99) e \textit{patches} de 256 linhas $\times$ 180 colunas com passo de 128 linhas (3.465 \textit{patches} válidos). O teste usa os 71 \textit{patches} anotados (55 ``feição clara'' e 16 ``sem feição''); eles não entram no treino. O tatu22 não tem \textit{patch} ``sem feição''.
+
+\subsection{Redução, pseudo-rótulo e treino}
+
+Cada \textit{patch} vira 80 médias em blocos de $32 \times 18$ pixels. Em cada dobra, uma PCA (análise de componentes principais) ajustada só no treino reduz esses valores a $n = 8$ componentes, padronizadas e multiplicadas por 0,8. O pseudo-rótulo do \textit{patch} é 1 quando a fração de pixels abaixo do limiar de Otsu do poço \cite{otsu1979} passa da mediana dessa fração. Cada dobra sorteia 200 \textit{patches} de treino (100 de cada classe) nos quatro poços de treino.
+
+\subsection{Kernels e modos de execução}
+
+O mapa de características aplica $R_Y(x_i)$ em cada \textit{qubit}, uma cadeia de CNOT e $R_Z(0{,}5\,x_i x_{i+1})$. Com 8 \textit{qubits}, o circuito de fidelidade tem 44 portas (14 CNOT) e profundidade 30. O kernel é $k(x,y) = |\langle \phi(y) | \phi(x) \rangle|^2$, a probabilidade de o circuito que prepara $\phi(x)$ e desfaz $\phi(y)$ voltar a $|0\ldots0\rangle$. A implementação usa o PennyLane \cite{bergholm2018}. Os modos são:
+\begin{itemize}
+  \item \textbf{ideal}: circuito de inversão sem \textit{shots} (\texttt{default.qubit});
+  \item \textbf{\textit{shots}}: o mesmo circuito com 1.000 medições;
+  \item \textbf{ruído}: despolarização com $p_1 = 0{,}001$ após cada porta de 1 \textit{qubit} e $p_2 = 0{,}01$ em cada \textit{qubit} após cada CNOT (\texttt{default.mixed}). O erro mediano de porta de 2 \textit{qubits} fica perto de 0,003 nos processadores IBM Heron \cite{heron2026} e de 0,02 nos Eagle \cite{eagle2025}. O kernel é $\mathrm{Tr}(\rho(x)\rho(y))$, a grandeza medida pelo \textit{swap test}; em cinco pares, ele difere menos de 0,003 do circuito de inversão com ruído, que custa 0,44~s por par;
+  \item \textbf{ruído e \textit{shots}}: o mesmo kernel, estimado pelo resultado do \textit{swap test} com 1.000 medições.
+\end{itemize}
+Para comparar com um processador real, 60 pares de \textit{patches} de uma dobra rodaram no processador \texttt{ibm\_kingston} (IBM Heron r2, 156 \textit{qubits}) com 1.000 \textit{shots}, em um só \textit{job}: o circuito do PennyLane é exportado em OpenQASM e executado pelo Qiskit \cite{qiskit2024}. Os mesmos pares foram simulados com o modelo de ruído calibrado do Heron \texttt{ibm\_fez} (FakeFez). A referência clássica é um SVM com kernel RBF ($\gamma$ = \texttt{scale}) nas mesmas entradas. Todos os SVMs usam $C = 1$.
+
+\subsection{Avaliação}
+
+A validação deixa um poço de fora (5 dobras) e usa 3 sementes. O escore do \textit{patch} é a função de decisão do SVM. As métricas são as do trabalho anterior: AUC por \textit{patch} com intervalo de 95\% por \textit{bootstrap}, F1 com corte escolhido nos outros poços e diferença pareada de AUC contra o limiar de Otsu e contra o RBF. As varreduras medem o efeito de $p_2 \in \{0{,}003;\ 0{,}03;\ 0{,}1\}$ e de 4 e 12 \textit{qubits}, no modo com ruído e no ideal.
+
+\subsection{Uso de ferramentas de IA}
+
+Assistente de IA usado para apoio ao código e à revisão do texto. Decisões, experimentos e conclusões são do autor.
+
+\section{Resultados}
+
+\subsection{Modos de execução contra o kernel clássico}
+
+A Tabela~\ref{tab:modos} resume as 3 sementes e as 5 dobras. Os quatro modos do kernel quântico ficaram entre 0,681 e 0,687 de AUC por \textit{patch}; o RBF ficou em 0,660. Na comparação pareada, o kernel ideal superou o RBF em 0,033 (IC 95\%: 0,012 a 0,057), com sinal positivo nas 3 sementes (+0,010 a +0,030). Pela regra de leitura do trabalho anterior (diferença média maior que um desvio entre sementes e mesmo sinal em pelo menos 4 de 5 poços), essa diferença não conta como efeito: o coala88 tem sinal contrário (AUC 0,455 contra 0,500), e o tatu22 não tem \textit{patch} negativo. Não foi detectada diferença entre os modos ideal, com \textit{shots}, com ruído ($p_2 = 0{,}01$) e com ruído e \textit{shots}. Todos os SVMs ficaram abaixo do limiar de Otsu ($-0{,}24$; IC sem o zero) e da U-Net do trabalho anterior ($-0{,}12$; IC de $-0{,}24$ a $-0{,}01$).
+
+\begin{table}[ht]
+\centering
+\caption{AUC e F1 por \textit{patch} (71 \textit{patches}, 5 dobras, 3 sementes) e diferença pareada de AUC, com IC 95\% por \textit{bootstrap}. Otsu, CNN rasa e U-Net vêm do trabalho anterior.}\label{tab:modos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Modelo & AUC & F1 & $\Delta$ contra Otsu & $\Delta$ contra RBF \\
+\midrule
+SVM, kernel RBF & $0{,}660 \pm 0{,}011$ & 0,844 & $-0{,}27$ [$-0{,}40$; $-0{,}15$] & -- \\
+Quântico, ideal & $0{,}682 \pm 0{,}021$ & 0,859 & $-0{,}24$ [$-0{,}37$; $-0{,}12$] & $+0{,}033$ [0,012; 0,057] \\
+Quântico, \textit{shots} & $0{,}681 \pm 0{,}021$ & 0,850 & $-0{,}25$ [$-0{,}37$; $-0{,}13$] & $+0{,}024$ [$-0{,}001$; 0,053] \\
+Quântico, ruído & $0{,}684 \pm 0{,}023$ & 0,853 & $-0{,}24$ [$-0{,}36$; $-0{,}12$] & $+0{,}035$ [0,011; 0,065] \\
+Quântico, ruído e \textit{shots} & $0{,}687 \pm 0{,}034$ & 0,847 & $-0{,}24$ [$-0{,}37$; $-0{,}12$] & $+0{,}030$ [$-0{,}006$; 0,068] \\
+\midrule
+Limiar de Otsu & 0,93 & -- & -- & -- \\
+CNN rasa / U-Net & 0,80 / 0,81 & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Nível de ruído}
+
+A Figura~\ref{fig:ruido} mostra a varredura de $p_2$. Até $p_2 = 0{,}03$, a AUC ficou entre 0,682 e 0,703, enquanto o desvio dos valores do kernel fora da diagonal caiu de 0,265 para 0,133 (concentração). Com $p_2 = 0{,}1$, o kernel ficou concentrado (desvio de 0,031), a acurácia de treino caiu de 0,94 para 0,81 e a AUC subiu para $0{,}835 \pm 0{,}011$. Com 1.000 \textit{shots}, esse nível deu AUC de $0{,}710 \pm 0{,}047$. O ganho por poço foi menor que o ganho com os poços juntos: subiu no antilope25 (0,80 para 0,91), no antilope37 (0,90 para 0,93) e no coala88 (0,46 para 0,59), e caiu no botorosa47 (0,92 para 0,78).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{fig_ruido.png}
+\caption{(a) AUC por \textit{patch} (média $\pm$ desvio entre 3 sementes) do kernel quântico com ruído de despolarização; $p_2 = 0$ é o modo ideal. (b) Desvio dos valores do kernel de treino fora da diagonal.}\label{fig:ruido}
+\end{figure}
+
+\subsection{Número de \textit{qubits} e custo}
+
+No modo ideal com 4, 8 e 12 \textit{qubits} (componentes da PCA), a AUC subiu nos dois kernels: 0,604, 0,682 e 0,726 no quântico e 0,630, 0,660 e 0,674 no RBF. A média do kernel quântico caiu de 0,48 para 0,19, e o tempo por dobra no Colab (CPU) foi de 0,6, 4,5 e 145,9~s. Cada dobra pediu 22.740 circuitos de inversão (19.900 de treino e cerca de 2.840 de teste).
+
+
+\subsection{Execução em hardware IBM}
+
+Transpilado, o circuito ficou com 14 portas de 2 \textit{qubits} e profundidade 53. Contra o kernel ideal, o erro médio foi de $-0{,}045$ no hardware, $-0{,}023$ no FakeFez e $-0{,}054$ e $-0{,}018$ na despolarização com $p_2 = 0{,}01$ e $0{,}003$; a correlação ficou entre 0,996 e 1,000 em todos. A reta ajustada entre kernel medido e ideal teve inclinação de 0,83 no hardware, 0,91 no FakeFez e 0,80 com $p_2 = 0{,}01$: o processador real encolheu o kernel mais que o modelo calibrado e perto do nível de ruído usado no experimento principal, mas manteve a ordem dos pares.
+
+\section{Discussão}
+
+Com 8 \textit{qubits}, o kernel quântico se comportou como um kernel clássico de mesma entrada: a diferença para o RBF foi pequena e não passou na regra de leitura. A amostragem com 1.000 \textit{shots} e o ruído até $p_2 = 0{,}01$ (acima do erro mediano de CNOT do Heron) não mudaram o resultado. Uma explicação compatível é a escala dos valores: o desvio do kernel (0,21 a 0,27) é muito maior que o erro de amostragem de 1.000 \textit{shots} (no máximo 0,016). Nesse regime, o kernel ainda não está concentrado \cite{thanasilp2024}. O \texttt{ibm\_kingston} ficou perto desse regime ($p_2 \approx 0{,}01$).
+
+O ganho com $p_2 = 0{,}1$ não tem explicação neste trabalho. Duas hipóteses foram testadas e descartadas no modo ideal: mais regularização do SVM ($C$ de 0,01 a 0,3: AUC até 0,707) e um kernel mais largo (AUC de 0,54 a 0,59). Parte do ganho pode vir da escala dos escores entre dobras, porque o ganho por poço foi menor e não teve o mesmo sinal em todos os poços. Além disso, o ganho não resiste à amostragem: com 1.000 \textit{shots}, a AUC caiu para 0,710. No \textit{swap test}, o erro de amostragem de cada valor é $2\sqrt{P_0(1-P_0)/1000} \approx 0{,}032$ ($P_0 \approx 0{,}52$), do mesmo tamanho do desvio do kernel concentrado (0,031). Esse é o mecanismo descrito por Thanasilp et al. \cite{thanasilp2024}: o ruído concentra o kernel, e a informação que sobra fica abaixo do erro de medição. O resultado não é tratado como benefício do ruído.
+
+O limite principal veio da entrada, e não do tipo de kernel. Os dois SVMs melhoraram com mais componentes e ficaram abaixo do limiar de Otsu, que usa todos os pixels. A redução de 46.080 pixels a 8 ou 12 números perde a informação de ``fração escura'' que o critério de anotação usa. Com 12 \textit{qubits}, a média do kernel quântico já caiu para 0,19, sinal do início da concentração que cresce com o número de \textit{qubits}.
+
+\section{Limitações}
+
+O kernel classifica o \textit{patch} e não segmenta pixels. O pseudo-rótulo e o critério de anotação usam o mesmo sinal (pixel escuro), então a avaliação é parcialmente circular, como no trabalho anterior. As anotações vêm de uma só pessoa, sem especialista. O ruído é um modelo de despolarização simples, sem erro de leitura, sem \textit{crosstalk} e sem compilação para a conectividade de um processador real; o modo com ruído usa $\mathrm{Tr}(\rho(x)\rho(y))$, conferido em poucos pares. No hardware, rodaram só 60 pares; a classificação completa não coube no plano gratuito da IBM.
+
+\section{Conclusão}
+
+O trabalho trocou a CNN de um projeto anterior por um SVM com kernel quântico de fidelidade, com o mesmo protocolo de avaliação, e executou o circuito em quatro modos no simulador. Com 8 \textit{qubits}, a AUC por \textit{patch} ficou perto de 0,68 em todos os modos, sem diferença detectada para um SVM clássico de mesma entrada (0,66) pela regra de leitura adotada, e abaixo do limiar de Otsu (0,93) e da U-Net (0,81). A amostragem finita e o ruído até $p_2 = 0{,}01$ não mudaram o resultado; um processador IBM Heron ficou perto desse nível. Com ruído forte, o kernel se concentrou e a AUC subiu para 0,83 sem \textit{shots}, sem explicação encontrada; com 1.000 \textit{shots}, o ganho caiu para 0,71, porque o erro de amostragem ficou do tamanho da variação do kernel. Os próximos passos são executar a classificação completa em hardware, com mitigação de erro, usar entradas mais próximas da fração escura e investigar o efeito do ruído forte.
+
+\section*{Disponibilidade}
+
+Código sob a licença Apache 2.0; repositório: \url{https://github.com/jorgesouza63/puc_pel_mel_sit_ele2760}. Sementes e tabelas ficam no repositório. Dados: WAID/PETROBRAS, CC BY 4.0 \cite{waid}.
+
+\bibliographystyle{sbc}
+\bibliography{referencias}
+
+\end{document}
